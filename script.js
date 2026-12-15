@@ -1509,6 +1509,7 @@ const EXPORT_BUILDERS = {
   crispr: buildCrisprExport,
   western: buildWesternExport,
   primer: buildPrimerExport,
+  gradient: buildGradientExport,
   digest: buildDigestExport,
   dilution: buildDilutionExport,
   precip: buildPrecipExport,
@@ -1521,6 +1522,87 @@ document.querySelectorAll(".export-btn").forEach((btn) => {
     downloadText(exportFilename(tool), text);
   });
 });
+
+// ================= PCR BLOCK GRADIENT =================
+// Each block places its 12 columns at fixed fractions of the gradient range
+// (column 1 = lowest temp = 0, column 12 = highest = 1).
+const GRADIENT_BLOCKS = {
+  mastercycler: {
+    name: "MasterCycler",
+    fractions: [0, 0.026667, 0.086667, 0.18, 0.313333, 0.44, 0.56, 0.686667, 0.82, 0.913333, 0.973333, 1],
+  },
+  ptc200: {
+    name: "PTC-200",
+    fractions: [0, 0.025, 0.075, 0.16, 0.275, 0.42, 0.59, 0.73, 0.84, 0.92, 0.98, 1],
+  },
+};
+
+const grBlockSwitch = document.getElementById("gr-block-switch");
+const grStart = document.getElementById("gr-start");
+const grRange = document.getElementById("gr-range");
+const grHead = document.getElementById("gr-head");
+const grRowFrac = document.getElementById("gr-row-frac");
+const grRowTemp = document.getElementById("gr-row-temp");
+const grStatus = document.getElementById("gr-status");
+
+let grBlock = "mastercycler";
+
+grBlockSwitch.querySelectorAll(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    grBlockSwitch.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    grBlock = btn.dataset.block;
+    calcGradient();
+  });
+});
+
+function gradientTemps() {
+  const start = parseFloat(grStart.value);
+  const range = parseFloat(grRange.value);
+  if (!isFinite(start) || !isFinite(range) || range < 0) return null;
+  return GRADIENT_BLOCKS[grBlock].fractions.map((f) => start + range * f);
+}
+
+function calcGradient() {
+  const fractions = GRADIENT_BLOCKS[grBlock].fractions;
+  const temps = gradientTemps();
+
+  grHead.innerHTML = "<th></th>" + fractions.map((_, i) => `<th>${i + 1}</th>`).join("");
+  grRowFrac.innerHTML = "<td>Fraction of range</td>" + fractions.map((f) => `<td>${fmt(f, 3)}</td>`).join("");
+
+  if (!temps) {
+    grRowTemp.innerHTML = "<td>Temp (°C)</td>" + fractions.map(() => '<td class="mm-vol">—</td>').join("");
+    grStatus.textContent = "Enter a starting temperature and a range of 0 or more.";
+    return;
+  }
+
+  grRowTemp.innerHTML = "<td>Temp (°C)</td>" + temps.map((t) => `<td class="mm-vol">${fmt(t, 2)}</td>`).join("");
+  grStatus.textContent = `${GRADIENT_BLOCKS[grBlock].name}: ${fmt(temps[0], 2)} °C (column 1) to ${fmt(temps[temps.length - 1], 2)} °C (column 12).`;
+}
+
+[grStart, grRange].forEach((el) => el.addEventListener("input", calcGradient));
+calcGradient();
+
+function buildGradientExport() {
+  const lines = [
+    "PCR Block Gradient Calculator",
+    `Generated: ${new Date().toLocaleString()}`,
+    "",
+    `Block: ${GRADIENT_BLOCKS[grBlock].name}`,
+    `Starting (lowest) temp: ${grStart.value} °C`,
+    `Range: ${grRange.value} °C`,
+    "",
+  ];
+
+  const temps = gradientTemps();
+  if (!temps) {
+    lines.push("Result: (enter valid values)");
+    return lines.join("\n");
+  }
+
+  temps.forEach((t, i) => lines.push(`Column ${i + 1}: ${fmt(t, 2)} °C`));
+  return lines.join("\n");
+}
 
 // ================= DILUTION & BUFFER =================
 document.getElementById("dilution-mode-switch").querySelectorAll(".mode-btn").forEach((btn) => {
